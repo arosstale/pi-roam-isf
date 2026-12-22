@@ -53,7 +53,7 @@ function useFactoryState(): Loaded {
 }
 
 /** The factory: its queue, the items awaiting approval, and its ledger's runs. Draws nothing while it loads. */
-function FactorySection() {
+export function FactorySection() {
 	const { t } = useMessages(messages);
 	const loaded = useFactoryState();
 	if (loaded.kind === "loading") return null;
