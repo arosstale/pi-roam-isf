@@ -2,8 +2,9 @@
 // as JSON at the plugin's routes, to the owner alone.
 import { type Ctx, defineFacet, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { callerKey, Http, type HttpRequest, type HttpResponse, OwnerAccess } from "@earendil-works/pi-roam/v1/server";
-import { DECIDE_ROUTE, type Decision, QUEUE_ROUTE, STATE_ROUTE } from "./contract.ts";
+import { DECIDE_ROUTE, type Decision, PASS_ROUTE, QUEUE_ROUTE, STATE_ROUTE } from "./contract.ts";
 import { decide } from "./decide.ts";
+import { runPass } from "./pass.ts";
 import { queueWork } from "./queue.ts";
 import { factories, readState } from "./state.ts";
 
@@ -89,6 +90,29 @@ async function queueRequest(request: HttpRequest): Promise<HttpResponse> {
 	return { kind: "json", value: await queueWork(factory, title.trim(), text ?? "") };
 }
 
+/** A person's "run a pass now": the body is `{ factory }`, and the factory's own trigger runs one pass. */
+async function passRequest(request: HttpRequest): Promise<HttpResponse> {
+	let body: unknown;
+	try {
+		body = await request.json();
+	} catch {
+		return bad("the body must be JSON");
+	}
+	if (typeof body !== "object" || body === null || Array.isArray(body)) return bad("the body must be an object");
+	const { factory: name } = body as Record<string, unknown>;
+	if (typeof name !== "string" || name.length === 0) return bad("factory must be a name");
+	const factory = factories(process.env).find((candidate) => candidate.name === name);
+	if (factory === undefined) return { kind: "error", status: 404, message: `artale.isf: no factory named ${name}` };
+	if (factory.root === null) {
+		return {
+			kind: "error",
+			status: 409,
+			message: `artale.isf: factory ${name} has no code root: set ISF_FACTORIES to its folder`,
+		};
+	}
+	return { kind: "json", value: await runPass(factory) };
+}
+
 export default defineFacet((_host, self) => {
 	self.contribute(Http, {
 		routes: {
@@ -103,6 +127,10 @@ export default defineFacet((_host, self) => {
 			[`POST ${QUEUE_ROUTE}`]: async (request, ctx) => {
 				if (!(await mayReadState(ctx))) return NOT_OWNER;
 				return await queueRequest(request);
+			},
+			[`POST ${PASS_ROUTE}`]: async (request, ctx) => {
+				if (!(await mayReadState(ctx))) return NOT_OWNER;
+				return await passRequest(request);
 			},
 		},
 	});

@@ -11,6 +11,8 @@ import {
 	type Decision,
 	type DecisionResult,
 	type FactoryState,
+	PASS_ROUTE,
+	type PassResult,
 	QUEUE_ROUTE,
 	type QueueResult,
 	STATE_ROUTE,
@@ -76,6 +78,28 @@ async function decide(factory: string, id: number, decision: Decision): Promise<
 	return (await response.json()) as DecisionResult;
 }
 
+/** Runs one pass of the factory's near loop now through the plugin's route. */
+async function pass(factory: string): Promise<PassResult> {
+	const response = await fetch(PASS_ROUTE, {
+		method: "POST",
+		headers: { "content-type": "application/json", accept: "application/json", ...authHeaders() },
+		body: JSON.stringify({ factory }),
+	});
+	if (!response.ok) throw new Error(`the route answered ${response.status}`);
+	return (await response.json()) as PassResult;
+}
+
+/** How long ago, in a few characters: seconds, minutes, hours or days. */
+function ago(at: number): string {
+	const seconds = Math.max(0, Math.round(Date.now() / 1000 - at));
+	if (seconds < 60) return `${seconds}s`;
+	const minutes = Math.round(seconds / 60);
+	if (minutes < 60) return `${minutes}m`;
+	const hours = Math.round(minutes / 60);
+	if (hours < 48) return `${hours}h`;
+	return `${Math.round(hours / 24)}d`;
+}
+
 /** Queues new work in the factory through the plugin's route and answers the item its own queue made. */
 async function queueWork(factory: string, title: string): Promise<QueueResult> {
 	const response = await fetch(QUEUE_ROUTE, {
@@ -133,7 +157,75 @@ function FactoryLines({ factory, onChanged }: { readonly factory: FactoryState; 
 					<Text>{t("cost", `$${ledger.costUsd.toFixed(2)}`)}</Text>
 				</>
 			)}
+			<Loops factory={factory} onChanged={onChanged} />
 			{factory.root !== null && <Ask factory={factory.name} onChanged={onChanged} />}
+		</Stack>
+	);
+}
+
+/** The two loops: the near loop (the trigger, its last pass, the breaker) and out of the loop (auto-deploy and the
+ * policy's contract) — and, where the factory's code root is known, the button that runs a pass now. */
+function Loops({ factory, onChanged }: { readonly factory: FactoryState; readonly onChanged: () => void }) {
+	const { t } = useMessages(messages);
+	const { nearLoop: near, outOfLoop: out } = factory;
+	const lastPass = near.lastPassAt === null ? t("neverPassed") : t("lastPass", ago(near.lastPassAt));
+	return (
+		<Stack gap="small">
+			{near.enabled !== null && (
+				<Text data-isf-near-loop={near.enabled ? "on" : "off"}>
+					{near.enabled ? t("nearLoopRun", near.everyMinutes ?? 0, lastPass) : t("nearLoopOff")}
+				</Text>
+			)}
+			{near.enabled === null && near.lastPassAt !== null && <Text data-isf-near-loop="unknown">{lastPass}</Text>}
+			{near.breaker?.tripped && (
+				<Text data-isf-breaker="">{t("breakerTripped", near.breaker.signature ?? "", near.breaker.count)}</Text>
+			)}
+			{out.autoDeploy !== null && (
+				<Text data-isf-out-of-loop={out.autoDeploy ? "on" : "off"}>
+					{out.autoDeploy ? t("outOfLoopOn", out.maxPerDay ?? 0) : t("outOfLoopOff")}
+				</Text>
+			)}
+			{out.policy !== null && out.policy.requiresHuman.length > 0 && (
+				<Text data-isf-requires-human="">{t("requiresHuman", out.policy.requiresHuman.join(", "))}</Text>
+			)}
+			{factory.root !== null && out.policy === null && <Text data-isf-no-policy="">{t("nothingUnattended")}</Text>}
+			{factory.root !== null && <Pass factory={factory.name} onChanged={onChanged} />}
+		</Stack>
+	);
+}
+
+/** Runs one pass of the factory's own near loop now, and says whether it finished or is still running. */
+function Pass({ factory, onChanged }: { readonly factory: string; readonly onChanged: () => void }) {
+	const { t } = useMessages(messages);
+	const [pending, setPending] = useState(false);
+	const [answer, setAnswer] = useState<string | undefined>();
+	const run = (): void => {
+		setPending(true);
+		setAnswer(undefined);
+		void pass(factory)
+			.then((result) => {
+				setAnswer(
+					result.started
+						? result.finished
+							? t("passFinished", result.code ?? 0, lastLine(result.output))
+							: t("passStarted")
+						: t("passNotStarted", lastLine(result.output)),
+				);
+			})
+			.catch((error: unknown) => {
+				setAnswer(t("passNotStarted", error instanceof Error ? error.message : String(error)));
+			})
+			.finally(() => {
+				setPending(false);
+				onChanged();
+			});
+	};
+	return (
+		<Stack gap="small">
+			<Button data-isf-pass="" disabled={pending} pending={pending} onClick={run}>
+				{t("pass")}
+			</Button>
+			{answer !== undefined && <Text data-isf-answer="">{answer}</Text>}
 		</Stack>
 	);
 }

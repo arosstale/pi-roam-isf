@@ -10,6 +10,10 @@ import {
 	DECIDE_ROUTE,
 	type DecisionResult,
 	type FactoryState,
+	type NearLoop,
+	type OutOfLoop,
+	PASS_ROUTE,
+	type PassResult,
 	QUEUE_ROUTE,
 	type QueueResult,
 	STATE_ROUTE,
@@ -32,11 +36,35 @@ const LEDGER = {
 	lastAt: 2,
 };
 
+const NEAR: NearLoop = {
+	enabled: true,
+	everyMinutes: 5,
+	lastPassAt: 1000,
+	passes: 12,
+	breaker: { tripped: false, count: 0, signature: null },
+};
+const OUT: OutOfLoop = {
+	autoDeploy: false,
+	maxPerDay: 0,
+	policy: { may: ["run_tests"], mayNot: ["deploy"], requiresHuman: ["deploy"], maxUnattendedMinutes: 60 },
+};
+
 /** The state with one factory, its parts replaced by what `factory` gives. */
 function stateOf(factory: Partial<FactoryState> = {}): State {
 	return {
 		readAt: 1,
-		factories: [{ name: "tac", root: null, queue: QUEUE, ledger: LEDGER, problems: [], ...factory }],
+		factories: [
+			{
+				name: "tac",
+				root: null,
+				queue: QUEUE,
+				ledger: LEDGER,
+				nearLoop: NEAR,
+				outOfLoop: OUT,
+				problems: [],
+				...factory,
+			},
+		],
 	};
 }
 
@@ -49,6 +77,7 @@ const QUEUED: QueueResult = {
 	code: 0,
 	output: '{"id": 42}',
 };
+const PASSED: PassResult = { started: true, finished: false, code: null, output: "" };
 
 type Call = { readonly url: string; readonly method: string; readonly body: string | undefined };
 let calls: Call[] = [];
@@ -63,6 +92,7 @@ async function open(answer: {
 	readonly stateOk?: boolean;
 	readonly decide?: DecisionResult;
 	readonly queued?: QueueResult;
+	readonly passed?: PassResult;
 }): Promise<PageStandIns> {
 	calls = [];
 	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -71,6 +101,7 @@ async function open(answer: {
 		calls.push({ url, method, body: typeof init?.body === "string" ? init.body : undefined });
 		if (url === DECIDE_ROUTE) return { ok: true, status: 200, json: async () => answer.decide ?? ANSWER };
 		if (url === QUEUE_ROUTE) return { ok: true, status: 200, json: async () => answer.queued ?? QUEUED };
+		if (url === PASS_ROUTE) return { ok: true, status: 200, json: async () => answer.passed ?? PASSED };
 		return {
 			ok: answer.stateOk !== false,
 			status: answer.stateOk === false ? 500 : 200,
@@ -149,6 +180,65 @@ it("offers no way to queue work where the factory has no code root", async () =>
 	await screen.findByText("tac");
 	assert.equal(screen.queryByRole("textbox", { name: "New work" }), null);
 	assert.equal(screen.queryByRole("button", { name: "Queue work" }), null);
+});
+
+it("draws the near loop and the out-of-loop contract", async () => {
+	const { screen } = await open({
+		state: stateOf({
+			root: "C:/factories/tac",
+			nearLoop: { ...NEAR, lastPassAt: Math.floor(Date.now() / 1000) - 120 },
+		}),
+	});
+	await screen.findByText(/near loop: every 5m · last pass \d+m/);
+	await screen.findByText("out-of-loop: off");
+	await screen.findByText("a human decides: deploy");
+});
+
+it("says the near loop tripped when the breaker is tripped", async () => {
+	const { screen } = await open({
+		state: stateOf({
+			root: "C:/factories/tac",
+			nearLoop: { ...NEAR, breaker: { tripped: true, count: 3, signature: "authentication" } },
+		}),
+	});
+	await screen.findByText("near loop tripped: authentication ×3");
+});
+
+it("says out-of-loop auto-deploy and its per-day bound when it is on", async () => {
+	const { screen } = await open({
+		state: stateOf({ root: "C:/factories/tac", outOfLoop: { ...OUT, autoDeploy: true, maxPerDay: 3 } }),
+	});
+	await screen.findByText("out-of-loop: up to 3/day");
+});
+
+it("says nothing runs unattended where there is no policy", async () => {
+	const { screen } = await open({
+		state: stateOf({ root: "C:/factories/tac", outOfLoop: { autoDeploy: true, maxPerDay: 1, policy: null } }),
+	});
+	await screen.findByText("out-of-loop: no policy, nothing unattended");
+});
+
+it("runs a pass: posts the factory and says it started", async () => {
+	const { screen, user } = await open({ state: stateOf({ root: "C:/factories/tac" }) });
+	await user.click(await screen.findByRole("button", { name: "Run a pass" }));
+	await screen.findByText("pass started");
+	const asked = calls.find((call) => call.method === "POST" && call.url === PASS_ROUTE);
+	assert.deepEqual(JSON.parse(asked?.body ?? "null"), { factory: "tac" });
+});
+
+it("says a pass finished with its code when it returned within the wait", async () => {
+	const { screen, user } = await open({
+		state: stateOf({ root: "C:/factories/tac" }),
+		passed: { started: true, finished: true, code: 0, output: "" },
+	});
+	await user.click(await screen.findByRole("button", { name: "Run a pass" }));
+	await screen.findByText("pass finished");
+});
+
+it("offers no pass where the factory has no code root", async () => {
+	const { screen } = await open({});
+	await screen.findByText("tac");
+	assert.equal(screen.queryByRole("button", { name: "Run a pass" }), null);
 });
 
 it("says unavailable, not nothing, when the route refuses", async () => {

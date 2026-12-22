@@ -8,7 +8,7 @@ import { after, before, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { owner, person, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
-import { DECIDE_ROUTE, QUEUE_ROUTE, STATE_ROUTE, type State } from "../contract.ts";
+import { DECIDE_ROUTE, PASS_ROUTE, QUEUE_ROUTE, STATE_ROUTE, type State } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const SKIP =
@@ -62,6 +62,13 @@ it("refuses a request with no sign-in before the handler", { skip: SKIP }, async
 		body: JSON.stringify({ factory: "default", id: 1, decision: "approve" }),
 	});
 	assert.equal(decision.status, 401);
+
+	const pass = await call(PASS_ROUTE, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ factory: "default" }),
+	});
+	assert.equal(pass.status, 401);
 });
 
 it("refuses a body that is no decision, and a factory with no code root", { skip: SKIP }, async () => {

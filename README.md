@@ -10,6 +10,11 @@ It adds a **Factory** group to the coding app's rail (the **Projects** tab) with
   factory's code root is known (below)
 - how many work items the queue holds in all
 - how many runs the ledger recorded, how many shipped, and what they cost
+- the **near loop**: `trigger.enabled`, `trigger.every_minutes`, when the trigger last passed (the queue's own
+  `tool_usage` record), and the outage breaker when it is tripped
+- **out of the loop**: `auto_deploy.enabled`, `auto_deploy.max_per_day`, the policy's `out_of_loop` contract (who
+  decides what), and "no policy, nothing unattended" when there is no policy file
+- **Run a pass** where the factory's code root is known: runs the factory's own `adw_trigger.py --once` now
 
 The rail reads the factories' own databases read-only: a database that is missing or cannot be read is reported, never
 drawn as an empty factory.
@@ -51,6 +56,17 @@ adw_queue.enqueue(<the factory's queue>, <request id>, source="manual", title=<t
 as `python -c …` in the factory's folder with that factory's databases, and answers the item's `id`, `status` and
 `requestId` (or the exit code and output of the refusal). Title at most 200 characters, body at most 4000. Whether the
 item then runs is the factory's own near loop's business, exactly as for any other queued item.
+
+## The near loop and out of the loop
+
+`GET /x/artale.isf/state` carries each factory's `nearLoop` (from `tsf.config.yaml`'s `trigger` block; `tool_usage`'s
+`trigger` row and `breaker_state` in the queue database) and `outOfLoop` (`auto_deploy` block; `<root>/policy.json`'s
+`out_of_loop`, or `ADW_POLICY_FILE`). The breaker's threshold is `ADW_BREAKER_THRESHOLD`, else 3, as the breaker reads it.
+
+`POST /x/artale.isf/pass` `{ factory }` runs `adw_modules/adw_trigger.py --once` in the factory's folder with its
+databases — the same command the scheduled task runs — and answers `{ started, finished, code, output }`: whether it
+finished within the wait (3 s) or is still running. The trigger's own `trigger.enabled` switch still decides whether
+anything is claimed.
 
 ## Install
 

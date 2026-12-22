@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, it } from "node:test";
-import { factories, factoryAt, ledgerPath, queuePath, readState } from "../state.ts";
+import { configValue, factories, factoryAt, ledgerPath, queuePath, readState } from "../state.ts";
 
 let dir: string | undefined;
 afterEach(() => {
@@ -163,4 +163,116 @@ it("reads one factory per ISF_FACTORIES entry, each from its own databases", () 
 	assert.equal(factory.ledger?.path, ledger);
 	assert.equal(factory.ledger?.total, 2);
 	assert.deepEqual(factory.problems, []);
+});
+
+it("reads a nested setting of a config, and a quoted scalar", () => {
+	const text = ["name: tac", "trigger:", "  enabled: true", "  every_minutes: 5", 'model: ""'].join("\n");
+	assert.equal(configValue(text, "trigger.enabled"), "true");
+	assert.equal(configValue(text, "trigger.every_minutes"), "5");
+	assert.equal(configValue(text, "name"), "tac");
+	assert.equal(configValue(text, "model"), "");
+	assert.equal(configValue(text, "trigger.missing"), undefined);
+});
+
+/** A factory root with a config, a queue database that records usage and the breaker, and a policy. */
+function loopFixture(policy: unknown): string {
+	dir = mkdtempSync(join(tmpdir(), "isf-"));
+	const root = join(dir, "factory");
+	mkdirSync(join(root, ".tsf"), { recursive: true });
+	writeFileSync(
+		join(root, "tsf.config.yaml"),
+		[
+			"name: tac",
+			"trigger:",
+			"  enabled: true",
+			"  every_minutes: 5",
+			"auto_deploy:",
+			"  enabled: true",
+			"  max_per_day: 2",
+			"queue_db: ./.tsf/queue.db",
+			"ledger: ./.tsf/ledger.db",
+		].join("\n"),
+	);
+	const q = new DatabaseSync(join(root, ".tsf", "queue.db"));
+	q.exec(
+		"create table work_items (id integer primary key, status text, title text, lane text, source text, updated_at real)",
+	);
+	q.exec("create table tool_usage (name text primary key, count integer, first_used real, last_used real)");
+	q.exec("insert into tool_usage values ('trigger', 7, 500, 1000)");
+	q.exec(
+		"create table breaker_state (id integer primary key check (id = 1), signature text, count integer, updated_at real)",
+	);
+	q.exec("insert into breaker_state values (1, 'authentication', 3, 1500)");
+	q.close();
+	const l = new DatabaseSync(join(root, ".tsf", "ledger.db"));
+	l.exec("create table runs (id integer primary key, outcome text, shipped integer, cost_usd real, at real)");
+	l.close();
+	writeFileSync(join(root, "policy.json"), JSON.stringify(policy));
+	return root;
+}
+
+it("reads the near loop and the out-of-loop switch and contract", () => {
+	const root = loopFixture({
+		version: 1,
+		out_of_loop: {
+			may: ["run_tests", "build"],
+			may_not: ["deploy", "merge"],
+			requires_human: ["deploy"],
+			recovery: "stop and escalate",
+			max_unattended_minutes: 60,
+		},
+	});
+	const state = readState({ env: { ISF_FACTORIES: root } });
+	const factory = state.factories[0];
+	assert.ok(factory !== undefined);
+	assert.equal(factory.name, "tac");
+	assert.deepEqual(factory.nearLoop, {
+		enabled: true,
+		everyMinutes: 5,
+		lastPassAt: 1000,
+		passes: 7,
+		breaker: { tripped: true, count: 3, signature: "authentication" },
+	});
+	assert.deepEqual(factory.outOfLoop, {
+		autoDeploy: true,
+		maxPerDay: 2,
+		policy: {
+			may: ["run_tests", "build"],
+			mayNot: ["deploy", "merge"],
+			requiresHuman: ["deploy"],
+			maxUnattendedMinutes: 60,
+		},
+	});
+	assert.deepEqual(factory.problems, []);
+});
+
+it("reads the breaker's threshold from ADW_BREAKER_THRESHOLD, and a policy's absence as no policy", () => {
+	dir = mkdtempSync(join(tmpdir(), "isf-"));
+	const root = join(dir, "factory");
+	mkdirSync(root);
+	writeFileSync(join(root, "tsf.config.yaml"), "name: tac\nqueue_db: ./.tsf/queue.db\nledger: ./.tsf/ledger.db\n");
+	const q = new DatabaseSync(join(root, "queue.db"));
+	q.exec("create table tool_usage (name text primary key, count integer, first_used real, last_used real)");
+	q.exec("insert into tool_usage values ('trigger', 7, 500, 1000)");
+	q.exec(
+		"create table breaker_state (id integer primary key check (id = 1), signature text, count integer, updated_at real)",
+	);
+	q.exec("insert into breaker_state values (1, 'provider', 2, 1500)");
+	q.close();
+	writeFileSync(join(root, "tsf.config.yaml"), "name: tac\nqueue_db: ./queue.db\nledger: ./ledger.db\n");
+	const under = readState({ env: { ISF_FACTORIES: root, ADW_BREAKER_THRESHOLD: "5" } }).factories[0];
+	assert.equal(under?.nearLoop.breaker?.tripped, false);
+	assert.equal(under?.nearLoop.enabled, null);
+	assert.deepEqual(under?.outOfLoop, { autoDeploy: null, maxPerDay: null, policy: null });
+});
+
+it("names a policy that is no JSON as a problem", () => {
+	dir = mkdtempSync(join(tmpdir(), "isf-"));
+	const root = join(dir, "factory");
+	mkdirSync(root);
+	writeFileSync(join(root, "tsf.config.yaml"), "name: tac\nqueue_db: ./queue.db\nledger: ./ledger.db\n");
+	writeFileSync(join(root, "policy.json"), "{ not json");
+	const factory = readState({ env: { ISF_FACTORIES: root } }).factories[0];
+	assert.equal(factory?.outOfLoop.policy, null);
+	assert.ok(factory?.problems.some((problem) => problem.startsWith("policy: ")));
 });

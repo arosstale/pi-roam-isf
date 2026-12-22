@@ -1,3 +1,21 @@
+## [0.4.0]
+
+### Added
+
+- Both loops in the rail, read from the factory's own config, queue database and policy:
+  - the **near loop**: `trigger.enabled`, `trigger.every_minutes`, the trigger's last pass and count (the queue's
+    `tool_usage` record) and the outage breaker's state;
+  - **out of the loop**: `auto_deploy.enabled`, `auto_deploy.max_per_day` and the policy's `out_of_loop` contract
+    (`requires_human` and the rest); no policy is shown as "nothing unattended".
+- **Run a pass** where a factory's code root is known: `POST /x/artale.isf/pass` runs the factory's own
+  `adw_trigger.py --once` (the same command its scheduled task runs); the answer says whether it finished within the
+  wait or is still running.
+
+### Changed
+
+- `GET /x/artale.isf/state` answers `{ readAt, factories: [...] }` with each factory's `nearLoop` and `outOfLoop`, and
+  `tsf.config.yaml` is read by its indentation (nested settings such as `trigger.enabled`).
+
 ## [0.3.0]
 
 ### Added
