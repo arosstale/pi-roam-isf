@@ -143,7 +143,7 @@ function Decide({
 		void decide(factory, id, decision)
 			.then((result) => {
 				setAnswer(
-					result.ok ? t("decided", decision, id) : t("decideFailed", decision, id, firstLine(result.output)),
+					result.ok ? t("decided", decision, id) : t("decideFailed", decision, id, lastLine(result.output)),
 				);
 			})
 			.catch((error: unknown) => {
@@ -181,9 +181,10 @@ function Decide({
 	);
 }
 
-/** An output's first line, cut short: what a refusal's line shows. */
-function firstLine(output: string): string {
-	const line = output.split(/\r?\n/).find((each) => each.trim().length > 0) ?? output.trim();
+/** The last line an output printed, cut short: a refusal's reason (a traceback ends with it) without the noise. */
+function lastLine(output: string): string {
+	const lines = output.split(/\r?\n/).filter((each) => each.trim().length > 0);
+	const line = lines[lines.length - 1]?.trim() ?? output.trim();
 	return line.length > 200 ? `${line.slice(0, 200)}…` : line;
 }
 
