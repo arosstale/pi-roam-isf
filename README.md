@@ -27,5 +27,9 @@ npm install --ignore-scripts
 npm run format
 npm run check
 npm test
-npm run test:page
+npm run check:plugin   # `pi-roam plugin check .`; stages a symlink, so not on Windows (ERNDL-1059)
 ```
+
+`npm test`: `state.test.ts` (the read), `admission.test.ts` (who may read: the owner alone, with a stub context) and
+`route.test.ts` (the real server in-process: owner 200, another person 403, no sign-in 401 — skipped on Windows, whose
+test server stages a plugin by symlink).
