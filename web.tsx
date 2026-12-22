@@ -1,7 +1,7 @@
 // The factory on the page: a group in the coding app's rail, drawn from the plugin's own route: what the factory's
 // queue holds, what awaits a person's approval, and what its ledger recorded.
 import { Stack, Text } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, SIGN_IN_STORAGE, Translations } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type CodingRailSection, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useState } from "react";
@@ -18,13 +18,19 @@ type Loaded =
 	| { readonly kind: "failed" }
 	| { readonly kind: "ready"; readonly state: FactoryState };
 
+/** The page's sign-in as the server's routes read it: its bearer when it keeps one, nothing otherwise. */
+function authHeaders(): Record<string, string> {
+	const token = localStorage.getItem(SIGN_IN_STORAGE);
+	return token === null ? {} : { authorization: `Bearer ${token}` };
+}
+
 /** The factory's state: read on mount and every 15 seconds. */
 function useFactoryState(): Loaded {
 	const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
 	useEffect(() => {
 		let live = true;
 		const load = () => {
-			void fetch(STATE_ROUTE, { headers: { accept: "application/json" } })
+			void fetch(STATE_ROUTE, { headers: { accept: "application/json", ...authHeaders() } })
 				.then((response) => {
 					if (!response.ok) throw new Error(`the route answered ${response.status}`);
 					return response.json() as Promise<FactoryState>;
