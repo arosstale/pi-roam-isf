@@ -6,7 +6,15 @@ import { afterEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { DECIDE_ROUTE, type DecisionResult, type FactoryState, STATE_ROUTE, type State } from "../contract.ts";
+import {
+	DECIDE_ROUTE,
+	type DecisionResult,
+	type FactoryState,
+	QUEUE_ROUTE,
+	type QueueResult,
+	STATE_ROUTE,
+	type State,
+} from "../contract.ts";
 import isfWeb, { FactorySection } from "../web.tsx";
 
 const QUEUE = {
@@ -33,6 +41,14 @@ function stateOf(factory: Partial<FactoryState> = {}): State {
 }
 
 const ANSWER: DecisionResult = { decision: "approve", id: 7, ok: true, code: 0, output: '{"approved": true}' };
+const QUEUED: QueueResult = {
+	ok: true,
+	id: 42,
+	status: "queued",
+	requestId: "manual-1",
+	code: 0,
+	output: '{"id": 42}',
+};
 
 type Call = { readonly url: string; readonly method: string; readonly body: string | undefined };
 let calls: Call[] = [];
@@ -46,6 +62,7 @@ async function open(answer: {
 	readonly state?: State;
 	readonly stateOk?: boolean;
 	readonly decide?: DecisionResult;
+	readonly queued?: QueueResult;
 }): Promise<PageStandIns> {
 	calls = [];
 	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -53,6 +70,7 @@ async function open(answer: {
 		const method = init?.method ?? "GET";
 		calls.push({ url, method, body: typeof init?.body === "string" ? init.body : undefined });
 		if (url === DECIDE_ROUTE) return { ok: true, status: 200, json: async () => answer.decide ?? ANSWER };
+		if (url === QUEUE_ROUTE) return { ok: true, status: 200, json: async () => answer.queued ?? QUEUED };
 		return {
 			ok: answer.stateOk !== false,
 			status: answer.stateOk === false ? 500 : 200,
@@ -110,6 +128,27 @@ it("posts a reject as the decision reject", async () => {
 	await screen.findByText("Rejected #7");
 	const decide = calls.find((call) => call.method === "POST");
 	assert.deepEqual(JSON.parse(decide?.body ?? "null"), { factory: "tac", id: 7, decision: "reject" });
+});
+
+it("queues new work where the code root is known: the title posts, the queue's item is said, the state is read again", async () => {
+	const { screen, user } = await open({ state: stateOf({ root: "C:/factories/tac" }) });
+	const field = await screen.findByRole("textbox", { name: "New work" });
+	await user.type(field, "Add a feature");
+	await user.click(await screen.findByRole("button", { name: "Queue work" }));
+	await screen.findByText("Queued #42");
+	const queue = calls.find((call) => call.method === "POST" && call.url === QUEUE_ROUTE);
+	assert.ok(queue !== undefined);
+	assert.deepEqual(JSON.parse(queue.body ?? "null"), { factory: "tac", title: "Add a feature" });
+	await waitFor(() =>
+		assert.ok(calls.filter((call) => call.method === "GET" && call.url === STATE_ROUTE).length >= 2),
+	);
+});
+
+it("offers no way to queue work where the factory has no code root", async () => {
+	const { screen } = await open({});
+	await screen.findByText("tac");
+	assert.equal(screen.queryByRole("textbox", { name: "New work" }), null);
+	assert.equal(screen.queryByRole("button", { name: "Queue work" }), null);
 });
 
 it("says unavailable, not nothing, when the route refuses", async () => {

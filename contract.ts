@@ -9,6 +9,9 @@ export const STATE_ROUTE = isfPlugin.route("state");
 /** The route a person's approve or reject goes to (`POST /x/artale.isf/decide`). */
 export const DECIDE_ROUTE = isfPlugin.route("decide");
 
+/** The route a person's request for new work goes to (`POST /x/artale.isf/queue`). */
+export const QUEUE_ROUTE = isfPlugin.route("queue");
+
 /** One work item awaiting a person's approval. */
 export type AwaitingItem = {
 	readonly id: number;
@@ -60,6 +63,16 @@ export type DecisionResult = {
 	readonly decision: Decision;
 	readonly id: number;
 	readonly ok: boolean;
+	readonly code: number | null;
+	readonly output: string;
+};
+
+/** What queuing new work answered: the factory's own queue's item (its id and status), or why it failed. */
+export type QueueResult = {
+	readonly ok: boolean;
+	readonly id: number | null;
+	readonly status: string | null;
+	readonly requestId: string | null;
 	readonly code: number | null;
 	readonly output: string;
 };

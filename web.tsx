@@ -1,7 +1,7 @@
 // The factories on the page: a group in the coding app's rail, drawn from the plugin's own routes: what each factory's
 // queue holds, what awaits a person's approval (with the person's approve and reject, where the factory's code root is
 // known), and what its ledger recorded.
-import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { defineFacet, SIGN_IN_STORAGE, Translations } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type CodingRailSection, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
@@ -11,6 +11,8 @@ import {
 	type Decision,
 	type DecisionResult,
 	type FactoryState,
+	QUEUE_ROUTE,
+	type QueueResult,
 	STATE_ROUTE,
 	type State,
 } from "./contract.ts";
@@ -74,6 +76,17 @@ async function decide(factory: string, id: number, decision: Decision): Promise<
 	return (await response.json()) as DecisionResult;
 }
 
+/** Queues new work in the factory through the plugin's route and answers the item its own queue made. */
+async function queueWork(factory: string, title: string): Promise<QueueResult> {
+	const response = await fetch(QUEUE_ROUTE, {
+		method: "POST",
+		headers: { "content-type": "application/json", accept: "application/json", ...authHeaders() },
+		body: JSON.stringify({ factory, title }),
+	});
+	if (!response.ok) throw new Error(`the route answered ${response.status}`);
+	return (await response.json()) as QueueResult;
+}
+
 /** The factories: each one's queue, the items awaiting approval with a person's answer, and the ledger's runs. */
 export function FactorySection() {
 	const { t } = useMessages(messages);
@@ -120,6 +133,48 @@ function FactoryLines({ factory, onChanged }: { readonly factory: FactoryState; 
 					<Text>{t("cost", `$${ledger.costUsd.toFixed(2)}`)}</Text>
 				</>
 			)}
+			{factory.root !== null && <Ask factory={factory.name} onChanged={onChanged} />}
+		</Stack>
+	);
+}
+
+/** A person's request for new work: a title, and Queue work — the factory's own queue takes it from there. */
+function Ask({ factory, onChanged }: { readonly factory: string; readonly onChanged: () => void }) {
+	const { t } = useMessages(messages);
+	const [title, setTitle] = useState("");
+	const [pending, setPending] = useState(false);
+	const [answer, setAnswer] = useState<string | undefined>();
+	const submit = (): void => {
+		const text = title.trim();
+		if (text.length === 0 || pending) return;
+		setPending(true);
+		setAnswer(undefined);
+		void queueWork(factory, text)
+			.then((result) => {
+				setAnswer(result.ok ? t("queued", result.id ?? 0) : t("queueFailed", lastLine(result.output)));
+				if (result.ok) setTitle("");
+			})
+			.catch((error: unknown) => {
+				setAnswer(t("queueFailed", error instanceof Error ? error.message : String(error)));
+			})
+			.finally(() => {
+				setPending(false);
+				onChanged();
+			});
+	};
+	return (
+		<Stack gap="small">
+			<Input
+				aria-label={t("workTitle")}
+				data-isf-work-title=""
+				placeholder={t("workTitle")}
+				value={title}
+				onChange={(event) => setTitle(event.target.value)}
+			/>
+			<Button data-isf-queue="" disabled={pending || title.trim().length === 0} pending={pending} onClick={submit}>
+				{t("queueWork")}
+			</Button>
+			{answer !== undefined && <Text data-isf-answer="">{answer}</Text>}
 		</Stack>
 	);
 }

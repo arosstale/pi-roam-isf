@@ -2,8 +2,9 @@
 // as JSON at the plugin's routes, to the owner alone.
 import { type Ctx, defineFacet, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { callerKey, Http, type HttpRequest, type HttpResponse, OwnerAccess } from "@earendil-works/pi-roam/v1/server";
-import { DECIDE_ROUTE, type Decision, STATE_ROUTE } from "./contract.ts";
+import { DECIDE_ROUTE, type Decision, QUEUE_ROUTE, STATE_ROUTE } from "./contract.ts";
 import { decide } from "./decide.ts";
+import { queueWork } from "./queue.ts";
 import { factories, readState } from "./state.ts";
 
 /** The refusal of a caller without the owner flag: the factories' queues and spend are the owner's. */
@@ -11,6 +12,10 @@ const NOT_OWNER = { kind: "error", status: 403, message: "artale.isf: the factor
 
 /** The longest note a reject may carry. */
 const NOTE_MAX = 500;
+
+/** The longest title and body new work may carry. */
+const TITLE_MAX = 200;
+const BODY_MAX = 4000;
 
 /** Whether this caller may read the state and decide: a person with the owner flag, read live from the things store. */
 export async function mayReadState(ctx: Ctx): Promise<boolean> {
@@ -56,6 +61,34 @@ async function decideRequest(request: HttpRequest, ctx: Ctx): Promise<HttpRespon
 	return { kind: "json", value: result };
 }
 
+/** A person's request for new work: the body is `{ factory, title, body? }`, and the factory's own queue takes it. */
+async function queueRequest(request: HttpRequest): Promise<HttpResponse> {
+	let body: unknown;
+	try {
+		body = await request.json();
+	} catch {
+		return bad("the body must be JSON");
+	}
+	if (typeof body !== "object" || body === null || Array.isArray(body)) return bad("the body must be an object");
+	const { factory: name, title, body: text } = body as Record<string, unknown>;
+	if (typeof name !== "string" || name.length === 0) return bad("factory must be a name");
+	if (typeof title !== "string" || title.trim().length === 0) return bad("title must be a non-empty string");
+	if (title.length > TITLE_MAX) return bad(`title must be at most ${TITLE_MAX} characters`);
+	if (text !== undefined && (typeof text !== "string" || text.length > BODY_MAX)) {
+		return bad(`body must be at most ${BODY_MAX} characters`);
+	}
+	const factory = factories(process.env).find((candidate) => candidate.name === name);
+	if (factory === undefined) return { kind: "error", status: 404, message: `artale.isf: no factory named ${name}` };
+	if (factory.root === null) {
+		return {
+			kind: "error",
+			status: 409,
+			message: `artale.isf: factory ${name} has no code root: set ISF_FACTORIES to its folder`,
+		};
+	}
+	return { kind: "json", value: await queueWork(factory, title.trim(), text ?? "") };
+}
+
 export default defineFacet((_host, self) => {
 	self.contribute(Http, {
 		routes: {
@@ -66,6 +99,10 @@ export default defineFacet((_host, self) => {
 			[`POST ${DECIDE_ROUTE}`]: async (request, ctx) => {
 				if (!(await mayReadState(ctx))) return NOT_OWNER;
 				return await decideRequest(request, ctx);
+			},
+			[`POST ${QUEUE_ROUTE}`]: async (request, ctx) => {
+				if (!(await mayReadState(ctx))) return NOT_OWNER;
+				return await queueRequest(request);
 			},
 		},
 	});

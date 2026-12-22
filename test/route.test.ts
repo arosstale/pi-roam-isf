@@ -8,7 +8,7 @@ import { after, before, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { owner, person, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
-import { DECIDE_ROUTE, STATE_ROUTE, type State } from "../contract.ts";
+import { DECIDE_ROUTE, QUEUE_ROUTE, STATE_ROUTE, type State } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const SKIP =
@@ -89,4 +89,27 @@ it("refuses a body that is no decision, and a factory with no code root", { skip
 	const rootless = await post({ factory: "default", id: 1, decision: "approve" });
 	assert.equal(rootless.status, 409);
 	assert.match(await rootless.text(), /has no code root/);
+
+	const empty = await call(
+		QUEUE_ROUTE,
+		{
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ factory: "default", title: "  " }),
+		},
+		token,
+	);
+	assert.equal(empty.status, 400);
+	assert.match(await empty.text(), /artale\.isf: title must be a non-empty string/);
+
+	const queueRootless = await call(
+		QUEUE_ROUTE,
+		{
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ factory: "default", title: "Add a feature" }),
+		},
+		token,
+	);
+	assert.equal(queueRootless.status, 409);
 });

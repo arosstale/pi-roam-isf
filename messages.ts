@@ -17,6 +17,10 @@ export const catalogs = {
 		decided: (decision: "approve" | "reject", id: number) =>
 			decision === "approve" ? `Approved #${id}` : `Rejected #${id}`,
 		decideFailed: (decision: "approve" | "reject", id: number, why: string) => `Could not ${decision} #${id}: ${why}`,
+		workTitle: "New work",
+		queueWork: "Queue work",
+		queued: (id: number) => `Queued #${id}`,
+		queueFailed: (why: string) => `Could not queue: ${why}`,
 	},
 	de: {
 		factory: "Fabrik",
@@ -33,6 +37,10 @@ export const catalogs = {
 			decision === "approve" ? `Freigegeben #${id}` : `Abgelehnt #${id}`,
 		decideFailed: (decision: "approve" | "reject", id: number, why: string) =>
 			`${decision === "approve" ? "Freigeben" : "Ablehnen"} #${id} fehlgeschlagen: ${why}`,
+		workTitle: "Neue Arbeit",
+		queueWork: "Arbeit einreihen",
+		queued: (id: number) => `Eingereiht #${id}`,
+		queueFailed: (why: string) => `Einreihen fehlgeschlagen: ${why}`,
 	},
 };
 

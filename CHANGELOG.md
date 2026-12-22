@@ -1,3 +1,11 @@
+## [0.3.0]
+
+### Added
+
+- Queue new work from the rail where a factory's code root is known: a title field and **Queue work**.
+  `POST /x/artale.isf/queue` calls the factory's own `adw_queue.enqueue(..., source="manual")` in its folder with its
+  databases and answers the item's id and status.
+
 ## [0.2.0]
 
 ### Added
