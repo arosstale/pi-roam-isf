@@ -1,12 +1,13 @@
-// Reading the factory's state from its own databases: what the queue and the ledger hold, and a database that cannot
-// be read reported as a problem rather than drawn as an empty factory.
+// Reading the factories' state from their own databases: what the queue and the ledger hold, a database that cannot
+// be read reported as a problem rather than drawn as an empty factory, and where each factory's name and databases
+// come from (`tsf.config.yaml`, `ISF_FACTORIES`).
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, it } from "node:test";
-import { ledgerPath, queuePath, readState } from "../state.ts";
+import { factories, factoryAt, ledgerPath, queuePath, readState } from "../state.ts";
 
 let dir: string | undefined;
 afterEach(() => {
@@ -41,31 +42,38 @@ it("reads the queue and the ledger from the factory's databases", () => {
 	const { queue, ledger } = fixture();
 	const state = readState({ env: { ADW_QUEUE_DB: queue, ADW_LEDGER_DB: ledger }, now: () => 42 });
 	assert.equal(state.readAt, 42);
-	assert.deepEqual(state.problems, []);
-	assert.equal(state.queue?.total, 3);
-	assert.deepEqual(state.queue?.byStatus, { awaiting_approval: 2, failed: 1 });
+	assert.equal(state.factories.length, 1);
+	const factory = state.factories[0];
+	assert.ok(factory !== undefined);
+	assert.equal(factory.name, "default");
+	assert.equal(factory.root, null);
+	assert.deepEqual(factory.problems, []);
+	assert.equal(factory.queue?.total, 3);
+	assert.deepEqual(factory.queue?.byStatus, { awaiting_approval: 2, failed: 1 });
 	assert.deepEqual(
-		state.queue?.awaiting.map((item) => item.title),
+		factory.queue?.awaiting.map((item) => item.title),
 		["Write tests", "Add a README"],
 	);
-	assert.equal(state.queue?.awaiting[0]?.lane, "docs");
-	assert.equal(state.queue?.awaiting[0]?.source, "findings");
-	assert.equal(state.ledger?.total, 2);
-	assert.equal(state.ledger?.shipped, 1);
-	assert.equal(state.ledger?.costUsd, 0.75);
-	assert.equal(state.ledger?.lastAt, 2000);
-	assert.equal(state.ledger?.byOutcome.deployed, 1);
-	assert.equal(state.ledger?.byOutcome.failed, 1);
+	assert.equal(factory.queue?.awaiting[0]?.lane, "docs");
+	assert.equal(factory.queue?.awaiting[0]?.source, "findings");
+	assert.equal(factory.ledger?.total, 2);
+	assert.equal(factory.ledger?.shipped, 1);
+	assert.equal(factory.ledger?.costUsd, 0.75);
+	assert.equal(factory.ledger?.lastAt, 2000);
+	assert.equal(factory.ledger?.byOutcome.deployed, 1);
+	assert.equal(factory.ledger?.byOutcome.failed, 1);
 });
 
 it("reports a missing database as a problem, never as an empty factory", () => {
 	const missing = join(tmpdir(), "isf-no-such-database");
 	const state = readState({ env: { ADW_QUEUE_DB: missing, ADW_LEDGER_DB: `${missing}.ledger` } });
-	assert.equal(state.queue, null);
-	assert.equal(state.ledger, null);
-	assert.equal(state.problems.length, 2);
-	assert.match(state.problems[0] ?? "", /^queue: .* does not exist$/);
-	assert.match(state.problems[1] ?? "", /^ledger: .* does not exist$/);
+	const factory = state.factories[0];
+	assert.ok(factory !== undefined);
+	assert.equal(factory.queue, null);
+	assert.equal(factory.ledger, null);
+	assert.equal(factory.problems.length, 2);
+	assert.match(factory.problems[0] ?? "", /^queue: .* does not exist$/);
+	assert.match(factory.problems[1] ?? "", /^ledger: .* does not exist$/);
 });
 
 it("reports a database it cannot read, with the queue or ledger named", () => {
@@ -73,11 +81,13 @@ it("reports a database it cannot read, with the queue or ledger named", () => {
 	const broken = join(dir, "broken.db");
 	writeFileSync(broken, "this is not a database");
 	const state = readState({ env: { ADW_QUEUE_DB: broken, ADW_LEDGER_DB: broken } });
-	assert.equal(state.queue, null);
-	assert.equal(state.ledger, null);
-	assert.equal(state.problems.length, 2);
-	assert.match(state.problems[0] ?? "", /^queue: /);
-	assert.match(state.problems[1] ?? "", /^ledger: /);
+	const factory = state.factories[0];
+	assert.ok(factory !== undefined);
+	assert.equal(factory.queue, null);
+	assert.equal(factory.ledger, null);
+	assert.equal(factory.problems.length, 2);
+	assert.match(factory.problems[0] ?? "", /^queue: /);
+	assert.match(factory.problems[1] ?? "", /^ledger: /);
 });
 
 it("reads the database paths from the environment, else ~/.dpi", () => {
@@ -85,4 +95,72 @@ it("reads the database paths from the environment, else ~/.dpi", () => {
 	assert.equal(ledgerPath({ ADW_LEDGER_DB: "/somewhere/ledger.db" }), "/somewhere/ledger.db");
 	assert.match(queuePath({}), /[\\/]\.dpi[\\/]adw_queue\.db$/);
 	assert.match(ledgerPath({}), /[\\/]\.dpi[\\/]adw_ledger\.db$/);
+});
+
+it("names a factory and its databases from its tsf.config.yaml", () => {
+	dir = mkdtempSync(join(tmpdir(), "isf-"));
+	writeFileSync(
+		join(dir, "tsf.config.yaml"),
+		[
+			"# a mounted factory",
+			"name: tac",
+			"model_tier: standard",
+			"nested:",
+			"  queue_db: ./not-this.db",
+			'queue_db: "./.tsf/queue.db"',
+			"ledger: './.tsf/ledger.db'",
+		].join("\n"),
+	);
+	const factory = factoryAt(dir, {});
+	assert.equal(factory.name, "tac");
+	assert.equal(factory.root, dir);
+	assert.equal(factory.queue, join(dir, ".tsf", "queue.db"));
+	assert.equal(factory.ledger, join(dir, ".tsf", "ledger.db"));
+});
+
+it("names a factory without a config by its folder, and reads the environment's databases for it", () => {
+	dir = mkdtempSync(join(tmpdir(), "isf-"));
+	const folder = join(dir, "some-factory");
+	writeFileSync(join(dir, "unrelated.txt"), "no config here");
+	const factory = factoryAt(folder, { ADW_QUEUE_DB: "/env/queue.db", ADW_LEDGER_DB: "/env/ledger.db" });
+	assert.equal(factory.name, "some-factory");
+	assert.equal(factory.root, folder);
+	assert.equal(factory.queue, "/env/queue.db");
+	assert.equal(factory.ledger, "/env/ledger.db");
+});
+
+it("lists the factories from ISF_FACTORIES, else the default factory with no root", () => {
+	const none = factories({ ADW_QUEUE_DB: "/env/queue.db", ADW_LEDGER_DB: "/env/ledger.db" });
+	assert.deepEqual(none, [{ name: "default", root: null, queue: "/env/queue.db", ledger: "/env/ledger.db" }]);
+
+	dir = mkdtempSync(join(tmpdir(), "isf-"));
+	const one = join(dir, "one");
+	const two = join(dir, "two");
+	const listed = factories({ ISF_FACTORIES: `${one}${delimiter}${two}` });
+	assert.deepEqual(
+		listed.map((factory) => [factory.name, factory.root]),
+		[
+			["one", one],
+			["two", two],
+		],
+	);
+});
+
+it("reads one factory per ISF_FACTORIES entry, each from its own databases", () => {
+	const { queue, ledger } = fixture();
+	const root = join(dir as string, "mounted");
+	mkdirSync(root);
+	// A mounted factory whose config points at the fixture's databases, relative to its own folder.
+	writeFileSync(join(root, "tsf.config.yaml"), "name: mounted\nqueue_db: ../queue.db\nledger: ../ledger.db\n");
+	const state = readState({ env: { ISF_FACTORIES: root } });
+	assert.equal(state.factories.length, 1);
+	const factory = state.factories[0];
+	assert.ok(factory !== undefined);
+	assert.equal(factory.name, "mounted");
+	assert.equal(factory.root, root);
+	assert.equal(factory.queue?.path, queue);
+	assert.equal(factory.queue?.total, 3);
+	assert.equal(factory.ledger?.path, ledger);
+	assert.equal(factory.ledger?.total, 2);
+	assert.deepEqual(factory.problems, []);
 });

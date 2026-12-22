@@ -1,34 +1,64 @@
-// The Factory group's drawing on a page stand-in (`/v1/testing/page`): the lines the state draws, and the unavailable
-// line when the route refuses or the databases are unreadable.
+// The Factory group's drawing on a page stand-in (`/v1/testing/page`): the factory's lines, the unavailable line when
+// the route refuses or the databases are unreadable, and a person's approve and reject, which post the decision to the
+// plugin's route and read the state again.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import type { FactoryState } from "../contract.ts";
+import { waitFor } from "@testing-library/dom";
+import { DECIDE_ROUTE, type DecisionResult, type FactoryState, STATE_ROUTE, type State } from "../contract.ts";
 import isfWeb, { FactorySection } from "../web.tsx";
 
-/** The state the stub route answers: one item awaiting approval, three work items, two runs, one shipped. */
-const STATE: FactoryState = {
-	readAt: 1,
-	queue: {
-		path: "queue.db",
-		total: 3,
-		byStatus: { awaiting_approval: 1, failed: 2 },
-		awaiting: [{ id: 7, title: "Fix the thing", lane: "code", source: "manual" }],
-	},
-	ledger: { path: "ledger.db", total: 2, shipped: 1, byOutcome: { failed: 1, deployed: 1 }, costUsd: 0.5, lastAt: 2 },
-	problems: [],
+const QUEUE = {
+	path: "queue.db",
+	total: 3,
+	byStatus: { awaiting_approval: 1, failed: 2 },
+	awaiting: [{ id: 7, title: "Fix the thing", lane: "code", source: "manual" }],
 };
+const LEDGER = {
+	path: "ledger.db",
+	total: 2,
+	shipped: 1,
+	byOutcome: { failed: 1, deployed: 1 },
+	costUsd: 0.5,
+	lastAt: 2,
+};
+
+/** The state with one factory, its parts replaced by what `factory` gives. */
+function stateOf(factory: Partial<FactoryState> = {}): State {
+	return {
+		readAt: 1,
+		factories: [{ name: "tac", root: null, queue: QUEUE, ledger: LEDGER, problems: [], ...factory }],
+	};
+}
+
+const ANSWER: DecisionResult = { decision: "approve", id: 7, ok: true, code: 0, output: '{"approved": true}' };
+
+type Call = { readonly url: string; readonly method: string; readonly body: string | undefined };
+let calls: Call[] = [];
 
 const realFetch = globalThis.fetch;
 let page: PageStandIns | undefined;
 
-/** The page with the section drawn, its route answering as `fetch` would. */
-async function open(answer: { readonly ok: boolean; readonly state?: FactoryState }): Promise<PageStandIns> {
-	globalThis.fetch = (async () => ({
-		ok: answer.ok,
-		json: async () => answer.state ?? null,
-	})) as unknown as typeof fetch;
+/** The page with the section drawn, its routes answering as `fetch` would: `state` at the state route, an answer at
+ * the decision's. */
+async function open(answer: {
+	readonly state?: State;
+	readonly stateOk?: boolean;
+	readonly decide?: DecisionResult;
+}): Promise<PageStandIns> {
+	calls = [];
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const url = String(input);
+		const method = init?.method ?? "GET";
+		calls.push({ url, method, body: typeof init?.body === "string" ? init.body : undefined });
+		if (url === DECIDE_ROUTE) return { ok: true, status: 200, json: async () => answer.decide ?? ANSWER };
+		return {
+			ok: answer.stateOk !== false,
+			status: answer.stateOk === false ? 500 : 200,
+			json: async () => answer.state ?? stateOf(),
+		};
+	}) as unknown as typeof fetch;
 	const stand = await pageStandIns({ facets: [{ name: "artale.isf", facet: isfWeb }], builtIns: ["coding"] }, context);
 	stand.render(<FactorySection />);
 	page = stand;
@@ -44,26 +74,53 @@ afterEach(async () => {
 	}
 });
 
-it("draws what awaits approval, the queue's count and the ledger's", async () => {
-	const { screen, errors } = await open({ ok: true, state: STATE });
+it("draws the factory's queue and ledger, with no decision where the factory has no code root", async () => {
+	const { screen, errors } = await open({});
+	await screen.findByText("tac");
 	await screen.findByText("1 awaiting approval");
 	await screen.findByText("Fix the thing");
 	await screen.findByText("3 work items");
 	await screen.findByText("2 runs");
 	await screen.findByText("1 shipped");
 	await screen.findByText("$0.50 spent");
+	assert.equal(screen.queryByRole("button", { name: "Approve" }), null);
+	assert.equal(screen.queryByRole("button", { name: "Reject" }), null);
 	assert.deepEqual(errors, []);
 });
 
+it("posts a person's approve where the code root is known, says what it answered, and reads the state again", async () => {
+	const { screen, user } = await open({ state: stateOf({ root: "C:/factories/tac" }) });
+	await user.click(await screen.findByRole("button", { name: "Approve" }));
+	await screen.findByText("Approved #7");
+	const decide = calls.find((call) => call.method === "POST");
+	assert.ok(decide !== undefined);
+	assert.equal(decide.url, DECIDE_ROUTE);
+	assert.deepEqual(JSON.parse(decide.body ?? "null"), { factory: "tac", id: 7, decision: "approve" });
+	await waitFor(() =>
+		assert.ok(calls.filter((call) => call.method === "GET" && call.url === STATE_ROUTE).length >= 2),
+	);
+});
+
+it("posts a reject as the decision reject", async () => {
+	const { screen, user } = await open({
+		state: stateOf({ root: "C:/factories/tac" }),
+		decide: { decision: "reject", id: 7, ok: true, code: 0, output: "{}" },
+	});
+	await user.click(await screen.findByRole("button", { name: "Reject" }));
+	await screen.findByText("Rejected #7");
+	const decide = calls.find((call) => call.method === "POST");
+	assert.deepEqual(JSON.parse(decide?.body ?? "null"), { factory: "tac", id: 7, decision: "reject" });
+});
+
 it("says unavailable, not nothing, when the route refuses", async () => {
-	const { screen } = await open({ ok: false });
+	const { screen } = await open({ stateOk: false });
 	await screen.findByText("The factory's state is unavailable");
 });
 
 it("says unavailable when the databases are unreadable", async () => {
 	const { screen } = await open({
-		ok: true,
-		state: { readAt: 1, queue: null, ledger: null, problems: ["queue: q.db does not exist"] },
+		state: stateOf({ queue: null, ledger: null, problems: ["queue: q.db does not exist"] }),
 	});
-	await screen.findByText("The factory's state is unavailable");
+	const unavailable = await screen.findAllByText("The factory's state is unavailable");
+	assert.ok(unavailable.length >= 1);
 });

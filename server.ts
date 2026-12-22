@@ -1,19 +1,59 @@
-// The factory's state on the server: one read of the factory's databases per request, answered as JSON at the
-// plugin's route to the owner alone.
+// The factories' state on the server, and a person's decision on an item awaiting approval: read per request, answered
+// as JSON at the plugin's routes, to the owner alone.
 import { type Ctx, defineFacet, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
-import { callerKey, Http, OwnerAccess } from "@earendil-works/pi-roam/v1/server";
-import { STATE_ROUTE } from "./contract.ts";
-import { readState } from "./state.ts";
+import { callerKey, Http, type HttpRequest, type HttpResponse, OwnerAccess } from "@earendil-works/pi-roam/v1/server";
+import { DECIDE_ROUTE, type Decision, STATE_ROUTE } from "./contract.ts";
+import { decide } from "./decide.ts";
+import { factories, readState } from "./state.ts";
 
-/** The refusal of a caller without the owner flag: the factory's queue and spend are the owner's. */
-const NOT_OWNER = { kind: "error", status: 403, message: "artale.isf: the factory's state is the owner's" } as const;
+/** The refusal of a caller without the owner flag: the factories' queues and spend are the owner's. */
+const NOT_OWNER = { kind: "error", status: 403, message: "artale.isf: the factories' state is the owner's" } as const;
 
-/** Whether this caller may read the factory's state: a person with the owner flag, read live from the things store. */
+/** The longest note a reject may carry. */
+const NOTE_MAX = 500;
+
+/** Whether this caller may read the state and decide: a person with the owner flag, read live from the things store. */
 export async function mayReadState(ctx: Ctx): Promise<boolean> {
 	const principal = ctx.principal as PiRoamPrincipal | undefined;
 	if (principal === undefined || principal.kind !== "person") return false;
 	const access = await ctx.get(OwnerAccess, { callerKey: callerKey(principal) });
 	return await until(access.owner, () => true, ctx);
+}
+
+/** A body that is no decision: 400, and what was wrong with it. */
+function bad(message: string): HttpResponse {
+	return { kind: "error", status: 400, message: `artale.isf: ${message}` };
+}
+
+/** A person's approve or reject: the body is `{ factory, id, decision, note? }`, and the factory runs its own trigger. */
+async function decideRequest(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
+	let body: unknown;
+	try {
+		body = await request.json();
+	} catch {
+		return bad("the body must be JSON");
+	}
+	if (typeof body !== "object" || body === null || Array.isArray(body)) return bad("the body must be an object");
+	const { factory: name, id, decision, note } = body as Record<string, unknown>;
+	if (typeof name !== "string" || name.length === 0) return bad("factory must be a name");
+	if (typeof id !== "number" || !Number.isInteger(id) || id < 1) return bad("id must be a positive integer");
+	if (decision !== "approve" && decision !== "reject") return bad("decision must be approve or reject");
+	if (note !== undefined && (typeof note !== "string" || note.length > NOTE_MAX)) {
+		return bad(`note must be at most ${NOTE_MAX} characters`);
+	}
+	const factory = factories(process.env).find((candidate) => candidate.name === name);
+	if (factory === undefined) return { kind: "error", status: 404, message: `artale.isf: no factory named ${name}` };
+	if (factory.root === null) {
+		return {
+			kind: "error",
+			status: 409,
+			message: `artale.isf: factory ${name} has no code root: set ISF_FACTORIES to its folder`,
+		};
+	}
+	const principal = ctx.principal as PiRoamPrincipal | undefined;
+	const approver = principal !== undefined && principal.kind === "person" ? principal.name : "pi-roam";
+	const result = await decide(factory, decision as Decision, id, approver, note as string | undefined);
+	return { kind: "json", value: result };
 }
 
 export default defineFacet((_host, self) => {
@@ -22,6 +62,10 @@ export default defineFacet((_host, self) => {
 			[`GET ${STATE_ROUTE}`]: async (_request, ctx) => {
 				if (!(await mayReadState(ctx))) return NOT_OWNER;
 				return { kind: "json", value: readState() };
+			},
+			[`POST ${DECIDE_ROUTE}`]: async (request, ctx) => {
+				if (!(await mayReadState(ctx))) return NOT_OWNER;
+				return await decideRequest(request, ctx);
 			},
 		},
 	});
