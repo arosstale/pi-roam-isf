@@ -59,9 +59,12 @@ function FactorySection() {
 	if (loaded.kind === "loading") return null;
 	if (loaded.kind === "failed") return <Text data-isf-unavailable="">{t("unavailable")}</Text>;
 	const { queue, ledger } = loaded.state;
+	if (queue === null && ledger === null) return <Text data-isf-unavailable="">{t("unavailable")}</Text>;
+
 	const awaiting = queue?.byStatus.awaiting_approval ?? 0;
 	return (
 		<Stack data-isf-factory="" gap="small">
+			{(queue === null || ledger === null) && <Text data-isf-unavailable="">{t("unavailable")}</Text>}
 			{queue !== null && (
 				<>
 					<Text data-isf-awaiting={awaiting}>
