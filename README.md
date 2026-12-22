@@ -1,6 +1,24 @@
-# Infinite Software Factory
+# Infinite Software Factory (`artale.isf`)
 
-The factory's queue, in the Pi Roam rail.
+The factory's queue and ledger, in Pi Roam's coding rail.
+
+It adds a **Factory** group to the coding app's rail (the **Projects** tab) with what the factory holds right now:
+
+- how many work items await a person's approval, and their titles (newest first, up to five)
+- how many work items the queue holds in all
+- how many runs the ledger recorded, how many shipped, and what they cost
+
+The rail reads the factory's own databases read-only: `ADW_QUEUE_DB` / `ADW_LEDGER_DB` when set, else
+`~/.dpi/adw_queue.db` and `~/.dpi/adw_ledger.db`. A database that is missing or cannot be read is reported, never drawn as
+an empty factory. The state is answered as JSON at `GET /x/artale.isf/state`, which reads one sign-in bearer (the page's
+own) like every other plugin route.
+
+## Install
+
+Copy this repository into the Pi's `plugins/` folder (`pi-roam paths` says where) and then `pi-roam apply`.
+
+`pi-roam plugin install <folder>` and `pi-roam plugin new` stage a folder by symlinking it, which Windows refuses
+(`EPERM`, ERNDL-1059); cloning into `plugins/` is the way there for now.
 
 ## Develop
 
