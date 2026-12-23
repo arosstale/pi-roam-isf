@@ -1,3 +1,12 @@
+## [0.6.0]
+
+### Added
+
+- A note on reject: an input beside Approve and Reject; a reject with a note passes it to the factory's
+  `adw_trigger.py --reject <id> --note <text>`.
+- `docs/CONTRACT.md`: the Pi Roam plugin contract on one page — the rules from `apps/roam/docs` and the shipped
+  manifest schema, and this repo's conformance mapped to its files and tests.
+
 ## [0.5.0]
 
 ### Added

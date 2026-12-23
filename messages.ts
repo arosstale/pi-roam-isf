@@ -14,6 +14,7 @@ export const catalogs = {
 		unavailable: "The factory's state is unavailable",
 		approve: "Approve",
 		reject: "Reject",
+		rejectNote: "Note (reject)",
 		decided: (decision: "approve" | "reject", id: number) =>
 			decision === "approve" ? `Approved #${id}` : `Rejected #${id}`,
 		decideFailed: (decision: "approve" | "reject", id: number, why: string) => `Could not ${decision} #${id}: ${why}`,
@@ -49,6 +50,7 @@ export const catalogs = {
 		unavailable: "Der Zustand der Fabrik ist nicht verfügbar",
 		approve: "Freigeben",
 		reject: "Ablehnen",
+		rejectNote: "Notiz (Ablehnen)",
 		decided: (decision: "approve" | "reject", id: number) =>
 			decision === "approve" ? `Freigegeben #${id}` : `Abgelehnt #${id}`,
 		decideFailed: (decision: "approve" | "reject", id: number, why: string) =>

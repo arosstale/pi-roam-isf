@@ -68,11 +68,11 @@ function useFactoryState(): { readonly loaded: Loaded; readonly reload: () => vo
 }
 
 /** Sends a person's decision to the plugin's route and answers what the factory's trigger said. */
-async function decide(factory: string, id: number, decision: Decision): Promise<DecisionResult> {
+async function decide(factory: string, id: number, decision: Decision, note?: string): Promise<DecisionResult> {
 	const response = await fetch(DECIDE_ROUTE, {
 		method: "POST",
 		headers: { "content-type": "application/json", accept: "application/json", ...authHeaders() },
-		body: JSON.stringify({ factory, id, decision }),
+		body: JSON.stringify({ factory, id, decision, ...(note === undefined || note.length === 0 ? {} : { note }) }),
 	});
 	if (!response.ok) throw new Error(`the route answered ${response.status}`);
 	return (await response.json()) as DecisionResult;
@@ -304,14 +304,16 @@ function Decide({
 	const { t } = useMessages(messages);
 	const [pending, setPending] = useState<Decision | undefined>();
 	const [answer, setAnswer] = useState<string | undefined>();
+	const [note, setNote] = useState("");
 	const act = (decision: Decision): void => {
 		setPending(decision);
 		setAnswer(undefined);
-		void decide(factory, id, decision)
+		void decide(factory, id, decision, decision === "reject" ? note.trim() : undefined)
 			.then((result) => {
 				setAnswer(
 					result.ok ? t("decided", decision, id) : t("decideFailed", decision, id, lastLine(result.output)),
 				);
+				if (result.ok) setNote("");
 			})
 			.catch((error: unknown) => {
 				setAnswer(t("decideFailed", decision, id, error instanceof Error ? error.message : String(error)));
@@ -343,6 +345,13 @@ function Decide({
 					{t("reject")}
 				</Button>
 			</Stack>
+			<Input
+				aria-label={t("rejectNote")}
+				data-isf-reject-note={id}
+				placeholder={t("rejectNote")}
+				value={note}
+				onChange={(event) => setNote(event.target.value)}
+			/>
 			{answer !== undefined && <Text data-isf-answer="">{answer}</Text>}
 		</Stack>
 	);

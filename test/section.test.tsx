@@ -162,6 +162,23 @@ it("posts a reject as the decision reject", async () => {
 	assert.deepEqual(JSON.parse(decide?.body ?? "null"), { factory: "tac", id: 7, decision: "reject" });
 });
 
+it("sends the reject's note when one is written", async () => {
+	const { screen, user } = await open({
+		state: stateOf({ root: "C:/factories/tac" }),
+		decide: { decision: "reject", id: 7, ok: true, code: 0, output: "{}" },
+	});
+	await user.type(await screen.findByRole("textbox", { name: "Note (reject)" }), "not now");
+	await user.click(await screen.findByRole("button", { name: "Reject" }));
+	await screen.findByText("Rejected #7");
+	const asked = calls.find((call) => call.method === "POST");
+	assert.deepEqual(JSON.parse(asked?.body ?? "null"), {
+		factory: "tac",
+		id: 7,
+		decision: "reject",
+		note: "not now",
+	});
+});
+
 it("queues new work where the code root is known: the title posts, the queue's item is said, the state is read again", async () => {
 	const { screen, user } = await open({ state: stateOf({ root: "C:/factories/tac" }) });
 	const field = await screen.findByRole("textbox", { name: "New work" });

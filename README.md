@@ -98,6 +98,8 @@ their decision, Queue work posting a title, and the state read again, and "unava
 
 ## Docs
 
+The plugin contract on one page — the rules from the docs and the shipped schema, and this repo's conformance: [docs/CONTRACT.md](docs/CONTRACT.md).
+
 Pi Roam's own docs live in the open monorepo, `apps/roam/docs/`:
 [plugins.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/plugins.md) (the contract and manifest),
 [writing-plugins.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/writing-plugins.md) (the steps),
