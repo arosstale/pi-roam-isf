@@ -156,6 +156,11 @@ function FactoryLines({ factory, onChanged }: { readonly factory: FactoryState; 
 							{factory.root !== null && <Decide factory={factory.name} id={item.id} onChanged={onChanged} />}
 						</Stack>
 					))}
+					{queue.running.map((item) => (
+						<Text data-isf-running={item.id} key={`running-${item.id}`}>
+							{t("runningItem", item.title)}
+						</Text>
+					))}
 					<Text>{t("items", queue.total)}</Text>
 					{statusPairs(queue.byStatus).length > 0 && (
 						<Text data-isf-statuses="">{statusPairs(queue.byStatus)}</Text>

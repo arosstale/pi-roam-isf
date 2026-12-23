@@ -24,8 +24,9 @@ import isfWeb, { FactorySection } from "../web.tsx";
 const QUEUE = {
 	path: "queue.db",
 	total: 3,
-	byStatus: { awaiting_approval: 1, failed: 2 },
+	byStatus: { awaiting_approval: 1, failed: 2, running: 1 },
 	awaiting: [{ id: 7, title: "Fix the thing", lane: "code", source: "manual" }],
+	running: [{ id: 9, title: "Building the thing", lane: "code", source: "manual" }],
 };
 const LEDGER = {
 	path: "ledger.db",
@@ -200,9 +201,14 @@ it("offers no way to queue work where the factory has no code root", async () =>
 	assert.equal(screen.queryByRole("button", { name: "Queue work" }), null);
 });
 
+it("draws the running items", async () => {
+	const { screen } = await open({});
+	await screen.findByText("running: Building the thing");
+});
+
 it("draws the queue's other statuses, the last run, and what may run unattended", async () => {
 	const { screen } = await open({ state: stateOf({ root: "C:/factories/tac" }) });
-	await screen.findByText("failed 2");
+	await screen.findByText("failed 2 · running 1");
 	await screen.findByText(/last run: failed/);
 	await screen.findByText("unattended: run_tests");
 });

@@ -15,8 +15,8 @@ export const QUEUE_ROUTE = isfPlugin.route("queue");
 /** The route the near loop's pass now goes to (`POST /x/artale.isf/pass`). */
 export const PASS_ROUTE = isfPlugin.route("pass");
 
-/** One work item awaiting a person's approval. */
-export type AwaitingItem = {
+/** One work item in the queue: awaiting a person's approval, or running. */
+export type WorkItem = {
 	readonly id: number;
 	readonly title: string;
 	readonly lane: string;
@@ -28,7 +28,9 @@ export type QueueState = {
 	readonly path: string;
 	readonly total: number;
 	readonly byStatus: Record<string, number>;
-	readonly awaiting: AwaitingItem[];
+	readonly awaiting: WorkItem[];
+	/** The items a worker holds now, newest first, up to five. */
+	readonly running: WorkItem[];
 };
 
 /** The ledger: the runs the factory made, by outcome. */

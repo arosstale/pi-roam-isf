@@ -29,6 +29,7 @@ function fixture(): { queue: string; ledger: string } {
 	q.exec("insert into work_items values (1, 'awaiting_approval', 'Add a README', 'docs', 'findings', 100)");
 	q.exec("insert into work_items values (2, 'failed', 'Fix a bug', 'code', 'findings', 101)");
 	q.exec("insert into work_items values (3, 'awaiting_approval', 'Write tests', 'docs', 'findings', 102)");
+	q.exec("insert into work_items values (4, 'running', 'Ship it', 'code', 'manual', 103)");
 	q.close();
 	const l = new DatabaseSync(ledger);
 	l.exec("create table runs (id integer primary key, outcome text, shipped integer, cost_usd real, at real)");
@@ -48,14 +49,15 @@ it("reads the queue and the ledger from the factory's databases", () => {
 	assert.equal(factory.name, "default");
 	assert.equal(factory.root, null);
 	assert.deepEqual(factory.problems, []);
-	assert.equal(factory.queue?.total, 3);
-	assert.deepEqual(factory.queue?.byStatus, { awaiting_approval: 2, failed: 1 });
+	assert.equal(factory.queue?.total, 4);
+	assert.deepEqual(factory.queue?.byStatus, { awaiting_approval: 2, failed: 1, running: 1 });
 	assert.deepEqual(
 		factory.queue?.awaiting.map((item) => item.title),
 		["Write tests", "Add a README"],
 	);
 	assert.equal(factory.queue?.awaiting[0]?.lane, "docs");
 	assert.equal(factory.queue?.awaiting[0]?.source, "findings");
+	assert.deepEqual(factory.queue?.running, [{ id: 4, title: "Ship it", lane: "code", source: "manual" }]);
 	assert.equal(factory.ledger?.total, 2);
 	assert.equal(factory.ledger?.shipped, 1);
 	assert.equal(factory.ledger?.costUsd, 0.75);
@@ -160,7 +162,7 @@ it("reads one factory per ISF_FACTORIES entry, each from its own databases", () 
 	assert.equal(factory.name, "mounted");
 	assert.equal(factory.root, root);
 	assert.equal(factory.queue?.path, queue);
-	assert.equal(factory.queue?.total, 3);
+	assert.equal(factory.queue?.total, 4);
 	assert.equal(factory.ledger?.path, ledger);
 	assert.equal(factory.ledger?.total, 2);
 	assert.deepEqual(factory.problems, []);

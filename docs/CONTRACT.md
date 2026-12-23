@@ -70,7 +70,7 @@ Schema: `https://pi.dev/schemas/pi-roam-plugin.schema.json`.
   the signed-in person, `worker.ts` as the session's agent.
 - This repo is written against `@earendil-works/pi-roam` 1.11.0 (peer `^1.11.0`, dev pinned `1.11.0`).
 
-## 7. Conformance — `artale.isf` 0.6.0
+## 7. Conformance — `artale.isf` 0.7.0
 
 | rule | where |
 | --- | --- |

@@ -1,3 +1,9 @@
+## [0.7.0]
+
+### Added
+
+- The running items: `queue.running` (the items a worker holds now, up to five) and a `running: <title>` line in the rail.
+
 ## [0.6.0]
 
 ### Added

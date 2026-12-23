@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { AwaitingItem, FactoryState, LedgerState, NearLoop, OutOfLoop, QueueState, State } from "./contract.ts";
+import type { FactoryState, LedgerState, NearLoop, OutOfLoop, QueueState, State, WorkItem } from "./contract.ts";
 
 /** How many items awaiting approval the state carries. */
 const AWAITING_MAX = 5;
@@ -180,18 +180,21 @@ export function readQueue(path: string, problems: string[]): QueueState | null {
 			byStatus[String(row.status)] = Number(row.n);
 		}
 		const total = Number((db.prepare("select count(*) as n from work_items").get() as Record<string, unknown>).n);
-		const rows = db
-			.prepare(
-				"select id, title, lane, source from work_items where status = 'awaiting_approval' order by updated_at desc limit ?",
-			)
-			.all(AWAITING_MAX);
-		const awaiting: AwaitingItem[] = (rows as readonly Record<string, unknown>[]).map((row) => ({
+		const itemOf = (row: Record<string, unknown>): WorkItem => ({
 			id: Number(row.id),
 			title: String(row.title ?? ""),
 			lane: String(row.lane ?? ""),
 			source: String(row.source ?? ""),
-		}));
-		queue = { path, total, byStatus, awaiting };
+		});
+		const listed = (status: string): WorkItem[] =>
+			(
+				db
+					.prepare(
+						"select id, title, lane, source from work_items where status = ? order by updated_at desc limit ?",
+					)
+					.all(status, AWAITING_MAX) as readonly Record<string, unknown>[]
+			).map(itemOf);
+		queue = { path, total, byStatus, awaiting: listed("awaiting_approval"), running: listed("running") };
 	});
 	return queue;
 }

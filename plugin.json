@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "artale.isf",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"title": "Infinite Software Factory",
 	"description": "The factories' queues, both loops and the decisions, in the Pi Roam rail."
 }
