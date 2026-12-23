@@ -39,6 +39,8 @@ export type LedgerState = {
 	readonly byOutcome: Record<string, number>;
 	readonly costUsd: number;
 	readonly lastAt: number | null;
+	/** The outcome of the most recent run (`at` the latest); `null` when the ledger holds none. */
+	readonly lastOutcome: string | null;
 };
 
 /** The near loop: the trigger that claims the queue and runs the phases, and how it last fared. */

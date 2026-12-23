@@ -34,6 +34,7 @@ const LEDGER = {
 	byOutcome: { failed: 1, deployed: 1 },
 	costUsd: 0.5,
 	lastAt: 2,
+	lastOutcome: "failed",
 };
 
 const NEAR: NearLoop = {
@@ -180,6 +181,13 @@ it("offers no way to queue work where the factory has no code root", async () =>
 	await screen.findByText("tac");
 	assert.equal(screen.queryByRole("textbox", { name: "New work" }), null);
 	assert.equal(screen.queryByRole("button", { name: "Queue work" }), null);
+});
+
+it("draws the queue's other statuses, the last run, and what may run unattended", async () => {
+	const { screen } = await open({ state: stateOf({ root: "C:/factories/tac" }) });
+	await screen.findByText("failed 2");
+	await screen.findByText(/last run: failed/);
+	await screen.findByText("unattended: run_tests");
 });
 
 it("draws the near loop and the out-of-loop contract", async () => {

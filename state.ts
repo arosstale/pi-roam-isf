@@ -210,6 +210,9 @@ export function readLedger(path: string, problems: string[]): LedgerState | null
 				"select count(*) as n, coalesce(sum(case when shipped = 1 then 1 else 0 end), 0) as shipped, coalesce(sum(cost_usd), 0) as cost, max(at) as last from runs",
 			)
 			.get() as Record<string, unknown>;
+		const lastRow = db.prepare("select outcome from runs order by at desc limit 1").get() as
+			| Record<string, unknown>
+			| undefined;
 		ledger = {
 			path,
 			total: Number(totals.n),
@@ -217,6 +220,7 @@ export function readLedger(path: string, problems: string[]): LedgerState | null
 			byOutcome,
 			costUsd: Number(totals.cost),
 			lastAt: totals.last === null || totals.last === undefined ? null : Number(totals.last),
+			lastOutcome: lastRow === undefined ? null : String(lastRow.outcome ?? ""),
 		};
 	});
 	return ledger;

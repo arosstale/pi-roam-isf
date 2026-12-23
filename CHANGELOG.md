@@ -1,3 +1,10 @@
+## [0.5.0]
+
+### Added
+
+- The rail's readout is complete: the queue's other statuses (a `failed 372 · rejected 1 · approved 1` line), the
+  ledger's last run (its outcome and when), and the policy's `may` list ("unattended: run_tests, build, …").
+
 ## [0.4.0]
 
 ### Added

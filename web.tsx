@@ -89,6 +89,15 @@ async function pass(factory: string): Promise<PassResult> {
 	return (await response.json()) as PassResult;
 }
 
+/** The queue's other statuses, in a line: `failed 372 · rejected 1` (awaiting approval has its own line). */
+function statusPairs(byStatus: Readonly<Record<string, number>>): string {
+	return Object.entries(byStatus)
+		.filter(([status]) => status !== "awaiting_approval" && status.length > 0)
+		.sort(([, a], [, b]) => b - a)
+		.map(([status, count]) => `${status} ${count}`)
+		.join(" · ");
+}
+
 /** How long ago, in a few characters: seconds, minutes, hours or days. */
 function ago(at: number): string {
 	const seconds = Math.max(0, Math.round(Date.now() / 1000 - at));
@@ -148,6 +157,9 @@ function FactoryLines({ factory, onChanged }: { readonly factory: FactoryState; 
 						</Stack>
 					))}
 					<Text>{t("items", queue.total)}</Text>
+					{statusPairs(queue.byStatus).length > 0 && (
+						<Text data-isf-statuses="">{statusPairs(queue.byStatus)}</Text>
+					)}
 				</>
 			)}
 			{ledger !== null && (
@@ -155,6 +167,11 @@ function FactoryLines({ factory, onChanged }: { readonly factory: FactoryState; 
 					<Text>{t("runs", ledger.total)}</Text>
 					<Text>{t("shipped", ledger.shipped)}</Text>
 					<Text>{t("cost", `$${ledger.costUsd.toFixed(2)}`)}</Text>
+					{ledger.lastOutcome !== null && (
+						<Text data-isf-last-run={ledger.lastOutcome}>
+							{t("lastRun", ledger.lastOutcome, ledger.lastAt === null ? "—" : ago(ledger.lastAt))}
+						</Text>
+					)}
 				</>
 			)}
 			<Loops factory={factory} onChanged={onChanged} />
@@ -184,6 +201,9 @@ function Loops({ factory, onChanged }: { readonly factory: FactoryState; readonl
 				<Text data-isf-out-of-loop={out.autoDeploy ? "on" : "off"}>
 					{out.autoDeploy ? t("outOfLoopOn", out.maxPerDay ?? 0) : t("outOfLoopOff")}
 				</Text>
+			)}
+			{out.policy !== null && out.policy.may.length > 0 && (
+				<Text data-isf-may="">{t("mayRun", out.policy.may.join(", "))}</Text>
 			)}
 			{out.policy !== null && out.policy.requiresHuman.length > 0 && (
 				<Text data-isf-requires-human="">{t("requiresHuman", out.policy.requiresHuman.join(", "))}</Text>

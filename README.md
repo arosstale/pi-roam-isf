@@ -8,12 +8,13 @@ It adds a **Factory** group to the coding app's rail (the **Projects** tab) with
 - how many work items await a person's approval, and their titles (newest first, up to five)
 - **Approve** and **Reject** on each awaiting item, and a title field with **Queue work** for new work, where the
   factory's code root is known (below)
-- how many work items the queue holds in all
-- how many runs the ledger recorded, how many shipped, and what they cost
+- how many work items the queue holds in all, and the other statuses (the awaiting ones have their own line)
+- how many runs the ledger recorded, how many shipped, what they cost, and the last run's outcome and time
 - the **near loop**: `trigger.enabled`, `trigger.every_minutes`, when the trigger last passed (the queue's own
   `tool_usage` record), and the outage breaker when it is tripped
-- **out of the loop**: `auto_deploy.enabled`, `auto_deploy.max_per_day`, the policy's `out_of_loop` contract (who
-  decides what), and "no policy, nothing unattended" when there is no policy file
+- **out of the loop**: `auto_deploy.enabled`, `auto_deploy.max_per_day`, the policy's `out_of_loop` contract (what may
+  run unattended — `may` — and who decides what — `requires_human`), and "no policy, nothing unattended" when there is
+  no policy file
 - **Run a pass** where the factory's code root is known: runs the factory's own `adw_trigger.py --once` now
 
 The rail reads the factories' own databases read-only: a database that is missing or cannot be read is reported, never

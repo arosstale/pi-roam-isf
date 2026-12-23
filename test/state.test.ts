@@ -60,6 +60,7 @@ it("reads the queue and the ledger from the factory's databases", () => {
 	assert.equal(factory.ledger?.shipped, 1);
 	assert.equal(factory.ledger?.costUsd, 0.75);
 	assert.equal(factory.ledger?.lastAt, 2000);
+	assert.equal(factory.ledger?.lastOutcome, "deployed");
 	assert.equal(factory.ledger?.byOutcome.deployed, 1);
 	assert.equal(factory.ledger?.byOutcome.failed, 1);
 });
