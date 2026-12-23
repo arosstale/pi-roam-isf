@@ -88,9 +88,19 @@ npm run test:page
 npm run check:plugin   # `pi-roam plugin check .`; stages a symlink, so not on Windows (ERNDL-1059)
 ```
 
-`npm test`: `state.test.ts` (the read, and where names and databases come from), `admission.test.ts` (who may read and
+`npm test`: `manifest.test.ts` (the manifest against Pi Roam's own plugin manifest schema — the rules `pi-roam plugin
+check` reads — plus the package's sharing rules and the CHANGELOG heading), `state.test.ts` (the read, and where names and databases come from), `admission.test.ts` (who may read and
 decide: the owner alone, with a stub context), `decide.test.ts` and `queue.test.ts` (the trigger's and the queue's arguments, and real scripts run in the
 factory's folder) and `route.test.ts` (the real server in-process: owner 200, another person 403, no sign-in 401, a
 malformed decision 400, a factory with no code root 409 — skipped on Windows, whose test server stages a plugin by
 symlink). `npm run test:page`: `section.test.tsx` on page stand-ins — the group's lines, Approve and Reject posting
 their decision, Queue work posting a title, and the state read again, and "unavailable" when the route refuses or the databases are unreadable.
+
+## Docs
+
+Pi Roam's own docs live in the open monorepo, `apps/roam/docs/`:
+[plugins.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/plugins.md) (the contract and manifest),
+[writing-plugins.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/writing-plugins.md) (the steps),
+[pi-roam.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/pi-roam.md) and the rest of
+[the docs index](https://github.com/earendil-works/pi/tree/main/apps/roam/docs). This plugin is written against
+`@earendil-works/pi-roam` 1.11.0.
