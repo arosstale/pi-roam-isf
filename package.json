@@ -2,6 +2,11 @@
 	"name": "artale-isf",
 	"version": "0.7.0",
 	"type": "module",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/arosstale/pi-roam-isf.git"
+	},
+	"homepage": "https://github.com/arosstale/pi-roam-isf#readme",
 	"exports": {
 		"./contract": "./contract.ts"
 	},

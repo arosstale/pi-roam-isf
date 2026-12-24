@@ -71,7 +71,19 @@ anything is claimed.
 
 ## Install
 
-Copy this repository into the Pi's `plugins/` folder (`pi-roam paths` says where) and then `pi-roam apply`; start the
+From GitHub, on a Pi where the documented install works:
+
+```sh
+pi-roam plugin install git:github.com/arosstale/pi-roam-isf
+```
+
+On Windows that install fails at staging (symlink `EPERM`, ERNDL-1059) — clone instead:
+
+```sh
+git clone https://github.com/arosstale/pi-roam-isf <the Pi's plugins folder>/pi-roam-isf
+```
+
+(or copy this repository into the Pi's `plugins/` folder — `pi-roam paths` says where), then `pi-roam apply`; start the
 Pi with `ISF_FACTORIES` set to the factory folders you want to see and decide on.
 
 `pi-roam plugin install <folder>` and `pi-roam plugin new` stage a folder by symlinking it, which Windows refuses
